@@ -7,7 +7,8 @@ from urllib.parse import parse_qs, quote, urlparse
 import yt_dlp
 
 ATTEMPTS = 3
-FORMATS = ("mp3", "m4a")
+FORMATS = ("mp3", "m4a", "mp4")
+MP4_VIDEO = "bestvideo[vcodec^=avc1]+bestaudio[ext=m4a]/best[ext=mp4]/best"
 QUALITIES = ("0", "320", "256", "192", "128")
 UNAVAILABLE = ("[Private video]", "[Deleted video]")
 KINDS = ("video", "views", "playlist")
@@ -94,6 +95,17 @@ def forbidden(e: Exception) -> bool:
     return "HTTP Error 403" in str(e)
 
 
+def format_options(settings: Settings) -> dict[str, Any]:
+    tags = [{"key": "FFmpegMetadata"}, {"key": "EmbedThumbnail"}]
+    if settings.format == "mp4":
+        return {"format": MP4_VIDEO, "merge_output_format": "mp4", "postprocessors": tags}
+    extract = {"key": "FFmpegExtractAudio", "preferredcodec": settings.format, "preferredquality": settings.quality}
+    return {
+        "format": "bestaudio[ext=m4a]/bestaudio" if settings.format == "m4a" else "bestaudio/best",
+        "postprocessors": [extract, *tags],
+    }
+
+
 def options(dest: Path, settings: Settings, on_progress: OnProgress) -> dict[str, Any]:
     def download_hook(d: dict[str, Any]) -> None:
         title = str(d.get("info_dict", {}).get("title", ""))
@@ -114,20 +126,11 @@ def options(dest: Path, settings: Settings, on_progress: OnProgress) -> dict[str
         )
 
     return {
-        "format": "bestaudio[ext=m4a]/bestaudio" if settings.format == "m4a" else "bestaudio/best",
+        **format_options(settings),
         "outtmpl": str(dest / "%(title)s.%(ext)s"),
         "noplaylist": True,
         "writethumbnail": True,
         "js_runtimes": {"node": {}},
-        "postprocessors": [
-            {
-                "key": "FFmpegExtractAudio",
-                "preferredcodec": settings.format,
-                "preferredquality": settings.quality,
-            },
-            {"key": "FFmpegMetadata"},
-            {"key": "EmbedThumbnail"},
-        ],
         "progress_hooks": [download_hook],
         "logger": QUIET,
         "quiet": True,

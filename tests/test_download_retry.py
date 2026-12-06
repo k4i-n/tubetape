@@ -52,3 +52,21 @@ def test_other_errors_fail_at_once(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
 def test_settings_fall_back_to_defaults() -> None:
     assert Settings.parse("wav", "999") == Settings("mp3", "0")
     assert Settings.parse("m4a", "192") == Settings("m4a", "192")
+    assert Settings.parse("mp4", "0") == Settings("mp4", "0")
+
+
+def test_mp4_merges_video_without_extracting_audio() -> None:
+    opts = download.format_options(Settings("mp4", "0"))
+    assert opts["merge_output_format"] == "mp4"
+    assert opts["format"] == download.MP4_VIDEO
+    assert [p["key"] for p in opts["postprocessors"]] == ["FFmpegMetadata", "EmbedThumbnail"]
+
+
+def test_audio_formats_extract_audio() -> None:
+    opts = download.format_options(Settings("mp3", "192"))
+    assert "merge_output_format" not in opts
+    assert opts["postprocessors"][0] == {
+        "key": "FFmpegExtractAudio",
+        "preferredcodec": "mp3",
+        "preferredquality": "192",
+    }
